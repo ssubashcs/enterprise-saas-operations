@@ -3,12 +3,13 @@
 using EnterpriseSaaSOperations.Application.Abstractions;
 using EnterpriseSaaSOperations.Application.Auditing;
 using EnterpriseSaaSOperations.Application.Identity;
+using EnterpriseSaaSOperations.Domain.Entities;
 using EnterpriseSaaSOperations.Domain.Enums;
 
 namespace EnterpriseSaaSOperations.Application.Users
 {
     public sealed class UserRoleManagementService(IDomainUserRepository domainUserRepository, IUnitOfWork unitOfWork,
-                                           IAuditLogRepository auditLogRepository)
+                                                  IAuditLogRepository auditLogRepository)
     {
         private readonly IDomainUserRepository _domainUserRepository = domainUserRepository;
         private readonly IUnitOfWork _unitOfWork = unitOfWork;
@@ -35,7 +36,7 @@ namespace EnterpriseSaaSOperations.Application.Users
                 return new UserRoleChangeResult(false, null, null, UserRoleChangeFailure.OwnerRoleCannotBeAssigned);
             }
 
-            var targetUser = await _domainUserRepository.GetByIdForUpdateAsync(targetUserId, currentUser.OrganizationId, cancellationToken);
+            User? targetUser = await _domainUserRepository.GetByIdForUpdateAsync(targetUserId, currentUser.OrganizationId, cancellationToken);
 
             if (targetUser is null)
             {
