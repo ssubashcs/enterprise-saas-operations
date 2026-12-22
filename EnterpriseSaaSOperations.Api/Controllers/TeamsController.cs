@@ -40,11 +40,23 @@ namespace EnterpriseSaaSOperations.Api.Controllers
 
             if (currentUser is null) return Unauthorized();
 
-            var team = await _teamManagementService.CreateAsync(currentUser, request.Name, cancellationToken);
+            var teamResult = await _teamManagementService.CreateAsync(currentUser, request.Name, cancellationToken);
 
-            var response = ToResponse(team);
+            if (!teamResult.Succeeded)
+            {
+                return teamResult.Failure switch
+                {
+                    TeamManagementFailure.CallerNotAdministratorOrOwner => Forbid(),
+                    _ => Problem(statusCode: StatusCodes.Status500InternalServerError)
+                };
+            }
 
-            return CreatedAtAction(nameof(GetById), new { id = team.Id }, response);
+            if (teamResult.Team is not Team team)
+            {
+                return Problem(statusCode: StatusCodes.Status500InternalServerError);
+            }
+
+            return CreatedAtAction(nameof(GetById), new { id = team.Id }, ToResponse(team));
         }
 
         [HttpGet("{id:int}")]
@@ -99,9 +111,23 @@ namespace EnterpriseSaaSOperations.Api.Controllers
 
             if (currentUser is null) return Unauthorized();
 
-            var team = await _teamManagementService.RenameAsync(currentUser, id, request.Name, cancellationToken);
+            var teamResult = await _teamManagementService.RenameAsync(currentUser, id, request.Name, cancellationToken);
 
-            if (team is null) return NotFound();
+            if (!teamResult.Succeeded)
+            {
+                if (teamResult.Failure == TeamManagementFailure.CallerNotAdministratorOrOwner)
+                    return Forbid();
+
+                if (teamResult.Failure == TeamManagementFailure.TeamNotFound)
+                    return NotFound();
+
+                return Problem(statusCode: StatusCodes.Status500InternalServerError);
+            }
+
+            if (teamResult.Team is not Team team)
+            {
+                return Problem(statusCode: StatusCodes.Status500InternalServerError);
+            }
 
             return Ok(ToResponse(team));
         }
