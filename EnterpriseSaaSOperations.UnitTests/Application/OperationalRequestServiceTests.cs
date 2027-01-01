@@ -2,6 +2,7 @@
 using Moq;
 
 using EnterpriseSaaSOperations.Application.Abstractions;
+using EnterpriseSaaSOperations.Application.Auditing;
 using EnterpriseSaaSOperations.Application.Identity;
 using EnterpriseSaaSOperations.Application.OperationalRequests;
 using EnterpriseSaaSOperations.Domain.Entities;
@@ -101,6 +102,41 @@ namespace EnterpriseSaaSOperations.UnitTests.Application
 
             _repositoryMock.Verify(repository => repository.GetByIdAsync(requestId, organizationId, cancellationToken),
                                    Times.Once);
+        }
+
+        [Fact]
+        public async Task AssignAsync_ShouldThrow_WhenCurrentUserIsNull()
+        {
+            var exception = await Assert.ThrowsAsync<ArgumentNullException>(
+                                      () => _sut.AssignAsync(currentUser: null!, requestId: 5, teamId: 10,
+                                                             assigneeUserId: 20, TestContext.Current.CancellationToken));
+
+            Assert.Equal("currentUser", exception.ParamName);
+        }
+
+        [Fact]
+        public async Task AssignAsync_ShouldFail_WhenCallerIsNotAdministratorOrOwner()
+        {
+            CurrentUserAccessContext currentUser = CreateUserContext(UserRole.Member);
+
+            RequestAssignmentResult result = await _sut.AssignAsync(currentUser, requestId: 5, teamId: 10,
+                                                                    assigneeUserId: 20, TestContext.Current.CancellationToken);
+
+            Assert.Equal(new RequestAssignmentResult(Success: false, RequestId: null, TeamId: null, AssigneeUserId: null,
+                                                     Status: null, RequestAssignmentFailure.CallerNotAuthorized), result);
+
+            _repositoryMock.Verify(repository => repository.GetByIdForUpdateAsync(It.IsAny<int>(), It.IsAny<int>(), 
+                                                                                  It.IsAny<CancellationToken>()), Times.Never);
+
+            _teamRepositoryMock.Verify(repository => repository.GetByIdAsync(It.IsAny<int>(), It.IsAny<int>(),
+                                                                             It.IsAny<CancellationToken>()), Times.Never);
+
+            _domainUserRepositoryMock.Verify(repository => repository.GetByIdAsync(It.IsAny<int>(), It.IsAny<int>(),
+                                                                                   It.IsAny<CancellationToken>()), Times.Never);
+
+            _auditLogRepositoryMock.Verify(repository => repository.Add(It.IsAny<AuditEntry>()), Times.Never);
+
+            _unitOfWorkMock.Verify(unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         private static CurrentUserAccessContext CreateUserContext(UserRole role = UserRole.Owner)
